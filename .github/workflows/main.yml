@@ -1,0 +1,94 @@
+name: Build DeltaLite
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.2'
+      - name: Generate clean DeltaLite 1.21.11
+        run: |
+          rm -rf mod && mkdir -p mod/src/main/resources mod/src/main/java/fun/lastgrief/deltalite
+          python3 - << 'PY'
+          import json
+
+          with open("mod/gradle.properties", "w") as f:
+              f.write("\n".join([
+                  "org.gradle.jvmargs=-Xmx2G",
+                  "minecraft_version=1.21.11",
+                  "yarn_mappings=1.21.11+build.4",
+                  "loader_version=0.18.1",
+                  "fabric_version=0.141.2+1.21.11",
+                  "mod_version=1.0.0",
+                  "maven_group=fun.lastgrief",
+                  "archives_base_name=deltalite",
+              ]) + "\n")
+
+          with open("mod/settings.gradle", "w") as f:
+              f.write(
+                  "pluginManagement {\n"
+                  "    repositories {\n"
+                  "        maven { name = 'Fabric'; url = 'https://maven.fabricmc.net/' }\n"
+                  "        mavenCentral()\n"
+                  "        gradlePluginPortal()\n"
+                  "    }\n"
+                  "}\n"
+              )
+
+          with open("mod/build.gradle", "w") as f:
+              f.write(
+                  "plugins { id 'net.fabricmc.fabric-loom-remap' version '1.14-SNAPSHOT' }\n"
+                  "version = project.mod_version\n"
+                  "group = project.maven_group\n"
+                  "base { archivesName = project.archives_base_name }\n"
+                  "dependencies {\n"
+                  "    minecraft \"com.mojang:minecraft:${project.minecraft_version}\"\n"
+                  "    mappings \"net.fabricmc:yarn:${project.yarn_mappings}:v2\"\n"
+                  "    modImplementation \"net.fabricmc:fabric-loader:${project.loader_version}\"\n"
+                  "    modImplementation \"net.fabricmc.fabric-api:fabric-api:${project.fabric_version}\"\n"
+                  "}\n"
+                  "java {\n"
+                  "    withSourcesJar()\n"
+                  "    sourceCompatibility = JavaVersion.VERSION_21\n"
+                  "    targetCompatibility = JavaVersion.VERSION_21\n"
+                  "}\n"
+              )
+
+          with open("mod/src/main/resources/fabric.mod.json", "w") as f:
+              json.dump({
+                  "schemaVersion": 1,
+                  "id": "deltalite",
+                  "version": "1.0.0",
+                  "name": "DeltaLite",
+                  "environment": "client",
+                  "entrypoints": {"client": ["fun.lastgrief.deltalite.DeltaLiteClient"]},
+                  "depends": {
+                      "fabricloader": ">=0.18.1",
+                      "fabric-api": "*",
+                      "minecraft": "~1.21.11",
+                  },
+              }, f, indent=2)
+
+          with open("mod/src/main/java/fun/lastgrief/deltalite/DeltaLiteClient.java", "w") as f:
+              f.write(
+                  "package fun.lastgrief.deltalite;\n\n"
+                  "import net.fabricmc.api.ClientModInitializer;\n\n"
+                  "public class DeltaLiteClient implements ClientModInitializer {\n"
+                  "    @Override\n"
+                  "    public void onInitializeClient() {\n"
+                  "    }\n"
+                  "}\n"
+              )
+          PY
+      - name: Build mod
+        working-directory: mod
+        run: gradle build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deltalite-jar
+          path: mod/build/libs/*.jar
